@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test and smoke (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test ./...
+
+      - name: Build
+        run: go build ./...
+
+      - name: CLI smoke
+        shell: bash
+        run: |
+          set -euo pipefail
+          go run ./cmd/sinha --version
+          go run ./cmd/sinha smoke
+          KEY_FILE="$RUNNER_TEMP/sinha-jwt-ci.key"
+          CLAIMS_FILE="$RUNNER_TEMP/sinha-claims-ci.json"
+          rm -f "$KEY_FILE" "$CLAIMS_FILE"
+          go run ./cmd/sinha jwt keygen --out "$KEY_FILE"
+          printf '{"ci":true}\n' > "$CLAIMS_FILE"
+          TOKEN="$(go run ./cmd/sinha jwt sign --key-file "$KEY_FILE" --claims-file "$CLAIMS_FILE" --ascii)"
+          go run ./cmd/sinha jwt verify --key-file "$KEY_FILE" -q "$TOKEN"
+
+      - name: Benchmark quick run
+        shell: bash
+        run: go run ./scripts/benchmark --quick > /dev/null
+
+  interop:
+    name: Interop against PyPI Sinha 1.2.0
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python reference package from PyPI
+        run: python -m pip install --upgrade pip "Sinha==1.2.0"
+
+      - name: Cross-language interoperability checks
+        run: go run ./scripts/interop

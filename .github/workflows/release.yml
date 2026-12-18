@@ -1,0 +1,444 @@
+name: Release Builds
+
+# Builds cross-platform `sinha` binaries and attaches them (plus SHA-256 checksums
+# and benchmark results embedded in the notes) to a GitHub Release.
+#
+# Triggers:
+#   - GitHub Release published (normal release flow)
+#   - Manual workflow_dispatch with an existing release tag (default v1.2.0)
+# Plain branch commits and ordinary tag pushes do not trigger a release upload.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build and publish assets for (must match Version, e.g. v1.2.0)"
+        required: true
+        default: "v1.2.0"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event.release.tag_name || inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag || github.ref_name }}
+
+jobs:
+  # ------------------------------------------------------------------ 1. version
+  verify:
+    name: Verify release tag matches Version
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Check tag and read version
+        id: version
+        shell: bash
+        run: |
+          VERSION="$(go run ./cmd/sinha --version | awk '{print $2}')"
+          TAG="${RELEASE_TAG#v}"
+          if [ -z "$VERSION" ] || [ "$TAG" != "$VERSION" ]; then
+            echo "Release tag '${RELEASE_TAG}' does not match Sinha Version '${VERSION}'" >&2
+            exit 1
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Version OK: ${VERSION} (tag ${RELEASE_TAG})"
+
+  # ------------------------------------------------------------------- 2. tests
+  test:
+    name: Tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test ./...
+
+      - name: CLI smoke
+        shell: bash
+        run: |
+          set -euo pipefail
+          go run ./cmd/sinha smoke
+          KEY_FILE="$RUNNER_TEMP/sinha-jwt-release.key"
+          CLAIMS_FILE="$RUNNER_TEMP/sinha-claims-release.json"
+          rm -f "$KEY_FILE" "$CLAIMS_FILE"
+          go run ./cmd/sinha jwt keygen --out "$KEY_FILE"
+          printf '{"release":true}\n' > "$CLAIMS_FILE"
+          TOKEN="$(go run ./cmd/sinha jwt sign --key-file "$KEY_FILE" --claims-file "$CLAIMS_FILE" --ascii)"
+          go run ./cmd/sinha jwt verify --key-file "$KEY_FILE" -q "$TOKEN"
+
+  # ------------------------------------------------------------------- 3. build
+  build:
+    name: Build ${{ matrix.name }}
+    needs: [verify, test]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-386
+            goos: linux
+            goarch: "386"
+            goarm: ""
+            ext: ""
+            archive: tar.gz
+            cgo: "0"
+            runner: ubuntu-latest
+            ios: false
+          - name: linux-amd64
+            goos: linux
+            goarch: amd64
+            goarm: ""
+            ext: ""
+            archive: tar.gz
+            cgo: "0"
+            runner: ubuntu-latest
+            ios: false
+          - name: linux-armv7
+            goos: linux
+            goarch: arm
+            goarm: "7"
+            ext: ""
+            archive: tar.gz
+            cgo: "0"
+            runner: ubuntu-latest
+            ios: false
+          - name: linux-arm64
+            goos: linux
+            goarch: arm64
+            goarm: ""
+            ext: ""
+            archive: tar.gz
+            cgo: "0"
+            runner: ubuntu-latest
+            ios: false
+          - name: linux-riscv64
+            goos: linux
+            goarch: riscv64
+            goarm: ""
+            ext: ""
+            archive: tar.gz
+            cgo: "0"
+            runner: ubuntu-latest
+            ios: false
+          - name: linux-ppc64le
+            goos: linux
+            goarch: ppc64le
+            goarm: ""
+            ext: ""
+            archive: tar.gz
+            cgo: "0"
+            runner: ubuntu-latest
+            ios: false
+          - name: linux-s390x
+            goos: linux
+            goarch: s390x
+            goarm: ""
+            ext: ""
+            archive: tar.gz
+            cgo: "0"
+            runner: ubuntu-latest
+            ios: false
+          - name: windows-386
+            goos: windows
+            goarch: "386"
+            goarm: ""
+            ext: .exe
+            archive: zip
+            cgo: "0"
+            runner: ubuntu-latest
+            ios: false
+          - name: windows-amd64
+            goos: windows
+            goarch: amd64
+            goarm: ""
+            ext: .exe
+            archive: zip
+            cgo: "0"
+            runner: ubuntu-latest
+            ios: false
+          - name: windows-arm64
+            goos: windows
+            goarch: arm64
+            goarm: ""
+            ext: .exe
+            archive: zip
+            cgo: "0"
+            runner: ubuntu-latest
+            ios: false
+          - name: darwin-amd64
+            goos: darwin
+            goarch: amd64
+            goarm: ""
+            ext: ""
+            archive: tar.gz
+            cgo: "0"
+            runner: ubuntu-latest
+            ios: false
+          - name: darwin-arm64
+            goos: darwin
+            goarch: arm64
+            goarm: ""
+            ext: ""
+            archive: tar.gz
+            cgo: "0"
+            runner: ubuntu-latest
+            ios: false
+          - name: freebsd-amd64
+            goos: freebsd
+            goarch: amd64
+            goarm: ""
+            ext: ""
+            archive: tar.gz
+            cgo: "0"
+            runner: ubuntu-latest
+            ios: false
+          - name: android-arm64
+            goos: android
+            goarch: arm64
+            goarm: ""
+            ext: ""
+            archive: tar.gz
+            cgo: "0"
+            runner: ubuntu-latest
+            ios: false
+          - name: ios-arm64
+            goos: ios
+            goarch: arm64
+            goarm: ""
+            ext: ""
+            archive: tar.gz
+            cgo: "1"
+            runner: macos-latest
+            ios: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+
+      - name: Build, package and checksum
+        shell: bash
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          GOARM: ${{ matrix.goarm }}
+          CGO_ENABLED: ${{ matrix.cgo }}
+          EXT: ${{ matrix.ext }}
+          ARCHIVE: ${{ matrix.archive }}
+          PLATFORM: ${{ matrix.name }}
+          IS_IOS: ${{ matrix.ios }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          BIN="sinha${EXT}"
+          if [ "${IS_IOS}" = "true" ]; then
+            # Go's iOS port requires cgo + the iPhoneOS SDK. Build an arm64
+            # executable; wrap/sign it as an .app bundle to run on a device.
+            SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+            CC_BIN="$(xcrun --sdk iphoneos --find clang)"
+            export CC="${CC_BIN}"
+            export CGO_ENABLED=1
+            export GOOS=ios
+            export GOARCH=arm64
+            export CGO_CFLAGS="-isysroot ${SDK} -target arm64-apple-ios15.0"
+            export CGO_LDFLAGS="-isysroot ${SDK} -target arm64-apple-ios15.0"
+          fi
+          go build -trimpath -ldflags="-s -w" -o "${BIN}" ./cmd/sinha
+
+          PKG="sinha-${VERSION}-${PLATFORM}"
+          mkdir -p "dist/${PKG}"
+          cp "${BIN}" "dist/${PKG}/${BIN}"
+          cp README.md LICENSE SECURITY.md "dist/${PKG}/"
+          if [ "${IS_IOS}" = "true" ]; then
+            {
+              echo "Sinha ${VERSION} - iOS arm64 build"
+              echo "Cross-compiled on macOS with cgo and the iPhoneOS SDK (minimum target iOS 15.0)."
+              echo "The Go binary is the iOS executable; to run it, wrap and sign it in an .app bundle"
+              echo "with a suitable Info.plist and provisioning profile (or embed it in an iOS app)."
+            } > "dist/${PKG}/IOS-BUILD.txt"
+          fi
+
+          cd dist
+          if [ "${ARCHIVE}" = "zip" ]; then
+            zip -q -r "${PKG}.zip" "${PKG}"
+            ASSET="${PKG}.zip"
+          else
+            tar -czf "${PKG}.tar.gz" "${PKG}"
+            ASSET="${PKG}.tar.gz"
+          fi
+          if command -v sha256sum >/dev/null 2>&1; then
+            sha256sum "${ASSET}" > "${ASSET}.sha256"
+          else
+            shasum -a 256 "${ASSET}" > "${ASSET}.sha256"
+          fi
+          ls -l "${ASSET}" "${ASSET}.sha256"
+          cat "${ASSET}.sha256"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-${{ matrix.name }}
+          path: |
+            dist/sinha-*.zip
+            dist/sinha-*.tar.gz
+            dist/sinha-*.sha256
+          if-no-files-found: error
+          retention-days: 5
+
+  # --------------------------------------------------------------- 4. benchmarks
+  benchmark:
+    name: Benchmark ${{ matrix.platform }}
+    needs: [verify, test]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux
+            os: ubuntu-latest
+          - platform: windows
+            os: windows-latest
+          - platform: macos
+            os: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: true
+
+      - name: Run quick benchmark
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          go run ./scripts/benchmark --quick \
+            --json "dist/benchmark-${PLATFORM}.json" \
+            > "dist/benchmark-${PLATFORM}.md"
+          cat "dist/benchmark-${PLATFORM}.md"
+
+      - name: Upload benchmark results
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-${{ matrix.platform }}
+          path: |
+            dist/benchmark-*.md
+            dist/benchmark-*.json
+          if-no-files-found: error
+          retention-days: 5
+
+  # ---------------------------------------------------- 5. release assets + notes
+  release:
+    name: Publish release assets and notes
+    needs: [verify, test, build, benchmark]
+    # Build/test must succeed; benchmark is best-effort and must never block assets.
+    if: ${{ always() && needs.verify.result == 'success' && needs.test.result == 'success' && needs.build.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release
+          pattern: build-*
+          merge-multiple: true
+
+      - name: Download benchmark artifacts
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          path: benchmarks
+          pattern: benchmark-*
+          merge-multiple: true
+
+      - name: Ensure benchmark directory exists
+        run: mkdir -p benchmarks
+
+      - name: Generate SHA256SUMS.txt
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release
+          shopt -s nullglob
+          files=(sinha-*.zip sinha-*.tar.gz)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No release archives downloaded" >&2
+            exit 1
+          fi
+          sha256sum "${files[@]}" | sort -k2 > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Compose release notes with benchmarks
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.verify.outputs.version }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          HAS_RELEASE=false
+          if gh release view "${RELEASE_TAG}" --json body --jq .body > existing_release_body.md 2>/dev/null; then
+            HAS_RELEASE=true
+          else
+            : > existing_release_body.md
+            echo "No GitHub Release found for ${RELEASE_TAG}; creating one with benchmark results."
+          fi
+          python3 .github/scripts/compose_release_notes.py \
+            existing_release_body.md release_notes.md benchmarks release "${VERSION}"
+          cat release_notes.md
+          if [ "${HAS_RELEASE}" = "true" ]; then
+            gh release edit "${RELEASE_TAG}" --notes-file release_notes.md
+          else
+            gh release create "${RELEASE_TAG}" --verify-tag \
+              --title "Sinha ${RELEASE_TAG}" --notes-file release_notes.md
+          fi
+          gh release upload "${RELEASE_TAG}" release/* --clobber
+          echo "Published release assets for ${RELEASE_TAG}"

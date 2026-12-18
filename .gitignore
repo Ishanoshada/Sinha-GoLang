@@ -1,0 +1,25 @@
+﻿# Build output
+/dist/
+/bin/
+/sinha
+/sinha.exe
+*.exe
+*.test
+*.out
+*.prof
+benchmark_results.json
+benchmark_results.md
+coverage.out
+
+# Logs and local environment
+*.log
+.env
+.env.*
+!.env.example
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
