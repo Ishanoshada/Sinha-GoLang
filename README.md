@@ -41,7 +41,7 @@ go build -o sinha ./cmd/sinha
 ./sinha smoke
 ```
 
-Prebuilt archives for Windows, Linux, macOS, FreeBSD, Android and iOS are attached to each GitHub Release by the release workflow.
+Prebuilt archives for Windows, Linux, macOS, FreeBSD and Android are attached to each GitHub Release by the release workflow.
 
 ## Quick Start
 
@@ -354,6 +354,30 @@ Try Sinha in the browser at **<https://sinha.ishanoshada.com>**; the web app sou
 
 ---
 
+## Example Apps
+
+Five runnable example apps live under `examples/` and show end-to-end usage of the library. Each app is a standalone `main` package with no external dependencies:
+
+| App | What it demonstrates | Run |
+|---|---|---|
+| `examples/vault` | Password-mode AEAD with ROMix KDF, passphrase generation, round-trip decryption, and wrong-passphrase rejection | `go run ./examples/vault` |
+| `examples/file-lock` | Key-mode encryption of raw file bytes, encrypted file write/read, round-trip verification, and wrong-key rejection | `go run ./examples/file-lock` |
+| `examples/jwt-auth` | Signed and encrypted Sinhala-JWT tokens, issuer/audience validation, and audience mismatch rejection | `go run ./examples/jwt-auth` |
+| `examples/doc-sign` | RSA-OAEP hybrid encryption, RSA-PSS signing/verification, Sinhala key export/import, and sealed private-key reload | `go run ./examples/doc-sign` |
+| `examples/integrity` | Sponge hash, fingerprint, keyed MAC verification, GF(2^6) typo correction, and rolling-hash search | `go run ./examples/integrity` |
+
+Run all five:
+
+```shell
+for app in vault file-lock jwt-auth doc-sign integrity; do
+  go run "./examples/$app"
+done
+```
+
+> The examples use fast demo parameters (`logn=8`, `UnsafeLowCost: true`, 1024-bit RSA). For real data, use the default costs and at least 2048-bit RSA keys.
+
+---
+
 ## Modules
 
 - `github.com/Ishanoshada/Sinha-GoLang` (root): convenience facade re-exporting the most common API (`Version = "1.2.0"`).
@@ -378,7 +402,7 @@ go run ./scripts/benchmark --only rsa jwt
 go run ./scripts/benchmark --json benchmark_results.json > benchmark_results.md
 ```
 
-`scripts/benchmark` mirrors the Python reference's benchmark suite (`aead`, `kdf`, `rsa`, and `jwt` sections). On release, the GitHub Actions workflow runs the quick benchmark on Linux and Windows and embeds the Markdown results for both platforms in the GitHub Release notes between `<!-- benchmark:start -->` and `<!-- benchmark:end -->` markers. The iOS artifact is cross-compiled on macOS; release notes include an iOS build/benchmark availability note because iOS binaries cannot be executed on hosted Linux/Windows runners.
+`scripts/benchmark` mirrors the Python reference's benchmark suite (`aead`, `kdf`, `rsa`, and `jwt` sections). On release, the GitHub Actions workflow runs the quick benchmark on Linux and Windows and embeds the Markdown results for both platforms in the GitHub Release notes between `<!-- benchmark:start -->` and `<!-- benchmark:end -->` markers. macOS (`darwin`) binaries are cross-compiled on Ubuntu, so no macOS runner is used.
 
 ## Release Builds
 
@@ -394,11 +418,10 @@ The release workflow (`.github/workflows/release.yml`) runs on GitHub Release `p
 | `windows-386` | `windows/386` | 32-bit x86 Windows |
 | `windows-amd64` | `windows/amd64` | 64-bit x86_64 Windows |
 | `windows-arm64` | `windows/arm64` | Windows on ARM64 |
-| `darwin-amd64` | `darwin/amd64` | Intel macOS |
-| `darwin-arm64` | `darwin/arm64` | Apple Silicon macOS |
+| `darwin-amd64` | `darwin/amd64` | Intel macOS (cross-compiled on Ubuntu) |
+| `darwin-arm64` | `darwin/arm64` | Apple Silicon macOS (cross-compiled on Ubuntu) |
 | `freebsd-amd64` | `freebsd/amd64` | FreeBSD x86_64 |
 | `android-arm64` | `android/arm64` | Android ARM64 |
-| `ios-arm64` | `ios/arm64` (cgo + Xcode SDK) | iOS ARM64 executable, cross-compiled on macOS; wrap/sign as an app bundle to run on a device |
 
 Archives contain the `sinha` binary (`.exe` on Windows), `README.md`, `LICENSE`, and `SECURITY.md`, together with a release-wide `SHA256SUMS.txt`.
 

@@ -66,7 +66,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -100,7 +100,8 @@ jobs:
   build:
     name: Build ${{ matrix.name }}
     needs: [verify, test]
-    runs-on: ${{ matrix.runner }}
+    # All targets, including macOS (darwin), are cross-compiled on Ubuntu.
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -113,8 +114,6 @@ jobs:
             ext: ""
             archive: tar.gz
             cgo: "0"
-            runner: ubuntu-latest
-            ios: false
           - name: linux-amd64
             goos: linux
             goarch: amd64
@@ -122,8 +121,6 @@ jobs:
             ext: ""
             archive: tar.gz
             cgo: "0"
-            runner: ubuntu-latest
-            ios: false
           - name: linux-armv7
             goos: linux
             goarch: arm
@@ -131,8 +128,6 @@ jobs:
             ext: ""
             archive: tar.gz
             cgo: "0"
-            runner: ubuntu-latest
-            ios: false
           - name: linux-arm64
             goos: linux
             goarch: arm64
@@ -140,8 +135,6 @@ jobs:
             ext: ""
             archive: tar.gz
             cgo: "0"
-            runner: ubuntu-latest
-            ios: false
           - name: linux-riscv64
             goos: linux
             goarch: riscv64
@@ -149,8 +142,6 @@ jobs:
             ext: ""
             archive: tar.gz
             cgo: "0"
-            runner: ubuntu-latest
-            ios: false
           - name: linux-ppc64le
             goos: linux
             goarch: ppc64le
@@ -158,8 +149,6 @@ jobs:
             ext: ""
             archive: tar.gz
             cgo: "0"
-            runner: ubuntu-latest
-            ios: false
           - name: linux-s390x
             goos: linux
             goarch: s390x
@@ -167,8 +156,6 @@ jobs:
             ext: ""
             archive: tar.gz
             cgo: "0"
-            runner: ubuntu-latest
-            ios: false
           - name: windows-386
             goos: windows
             goarch: "386"
@@ -176,8 +163,6 @@ jobs:
             ext: .exe
             archive: zip
             cgo: "0"
-            runner: ubuntu-latest
-            ios: false
           - name: windows-amd64
             goos: windows
             goarch: amd64
@@ -185,8 +170,6 @@ jobs:
             ext: .exe
             archive: zip
             cgo: "0"
-            runner: ubuntu-latest
-            ios: false
           - name: windows-arm64
             goos: windows
             goarch: arm64
@@ -194,8 +177,6 @@ jobs:
             ext: .exe
             archive: zip
             cgo: "0"
-            runner: ubuntu-latest
-            ios: false
           - name: darwin-amd64
             goos: darwin
             goarch: amd64
@@ -203,8 +184,6 @@ jobs:
             ext: ""
             archive: tar.gz
             cgo: "0"
-            runner: ubuntu-latest
-            ios: false
           - name: darwin-arm64
             goos: darwin
             goarch: arm64
@@ -212,8 +191,6 @@ jobs:
             ext: ""
             archive: tar.gz
             cgo: "0"
-            runner: ubuntu-latest
-            ios: false
           - name: freebsd-amd64
             goos: freebsd
             goarch: amd64
@@ -221,8 +198,6 @@ jobs:
             ext: ""
             archive: tar.gz
             cgo: "0"
-            runner: ubuntu-latest
-            ios: false
           - name: android-arm64
             goos: android
             goarch: arm64
@@ -230,17 +205,6 @@ jobs:
             ext: ""
             archive: tar.gz
             cgo: "0"
-            runner: ubuntu-latest
-            ios: false
-          - name: ios-arm64
-            goos: ios
-            goarch: arm64
-            goarm: ""
-            ext: ""
-            archive: tar.gz
-            cgo: "1"
-            runner: macos-latest
-            ios: true
     steps:
       - uses: actions/checkout@v4
         with:
@@ -261,37 +225,16 @@ jobs:
           EXT: ${{ matrix.ext }}
           ARCHIVE: ${{ matrix.archive }}
           PLATFORM: ${{ matrix.name }}
-          IS_IOS: ${{ matrix.ios }}
           VERSION: ${{ needs.verify.outputs.version }}
         run: |
           set -euo pipefail
           BIN="sinha${EXT}"
-          if [ "${IS_IOS}" = "true" ]; then
-            # Go's iOS port requires cgo + the iPhoneOS SDK. Build an arm64
-            # executable; wrap/sign it as an .app bundle to run on a device.
-            SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
-            CC_BIN="$(xcrun --sdk iphoneos --find clang)"
-            export CC="${CC_BIN}"
-            export CGO_ENABLED=1
-            export GOOS=ios
-            export GOARCH=arm64
-            export CGO_CFLAGS="-isysroot ${SDK} -target arm64-apple-ios15.0"
-            export CGO_LDFLAGS="-isysroot ${SDK} -target arm64-apple-ios15.0"
-          fi
           go build -trimpath -ldflags="-s -w" -o "${BIN}" ./cmd/sinha
 
           PKG="sinha-${VERSION}-${PLATFORM}"
           mkdir -p "dist/${PKG}"
           cp "${BIN}" "dist/${PKG}/${BIN}"
           cp README.md LICENSE SECURITY.md "dist/${PKG}/"
-          if [ "${IS_IOS}" = "true" ]; then
-            {
-              echo "Sinha ${VERSION} - iOS arm64 build"
-              echo "Cross-compiled on macOS with cgo and the iPhoneOS SDK (minimum target iOS 15.0)."
-              echo "The Go binary is the iOS executable; to run it, wrap and sign it in an .app bundle"
-              echo "with a suitable Info.plist and provisioning profile (or embed it in an iOS app)."
-            } > "dist/${PKG}/IOS-BUILD.txt"
-          fi
 
           cd dist
           if [ "${ARCHIVE}" = "zip" ]; then
@@ -335,8 +278,6 @@ jobs:
             os: ubuntu-latest
           - platform: windows
             os: windows-latest
-          - platform: macos
-            os: macos-latest
     steps:
       - uses: actions/checkout@v4
         with:

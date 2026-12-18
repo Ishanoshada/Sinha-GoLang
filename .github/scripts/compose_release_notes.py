@@ -16,7 +16,6 @@ END = "<!-- benchmark:end -->"
 PLATFORMS = [
     ("linux", "Linux (ubuntu-latest)"),
     ("windows", "Windows (windows-latest)"),
-    ("macos", "macOS (macos-latest)"),
 ]
 
 
@@ -67,14 +66,6 @@ def main() -> int:
             parts.append(demote_headings(md_path.read_text(encoding="utf-8").strip()))
         else:
             parts.append("_Benchmark results were not generated for this platform in this run._")
-
-    parts.append("### iOS (ios/arm64)")
-    parts.append(
-        "> The `sinha-ios-arm64` executable is cross-compiled on a macOS runner with "
-        "cgo and the iPhoneOS SDK. Benchmarks are not executed in CI for iOS because "
-        "the artifact targets iOS devices/simulators rather than the hosted runner; "
-        "run the benchmark on an iOS device or simulator for iOS numbers."
-    )
 
     artifacts = sorted(
         p
