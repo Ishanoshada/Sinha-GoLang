@@ -447,6 +447,7 @@ go run ./scripts/benchmark --quick
 | **Node.js** | `npm install @ishanoshada/sinha` | <https://github.com/Ishanoshada/Sinha-Node> |
 | **Go** (this port) | `go get github.com/Ishanoshada/Sinha-GoLang` | <https://github.com/Ishanoshada/Sinha-GoLang> |
 | **Rust** | `cargo add sinha` | <https://github.com/Ishanoshada/Sinha-Rust> |
+| **C++** | Release ZIPs (`sinha.exe` / `sinha`, headers, DLL / `.so`) | <https://github.com/Ishanoshada/Sinha-C-plus-plus> |
 
 ## Open Cryptanalysis Challenge
 
@@ -458,5 +459,6 @@ Think you can crack `SinhaPerm`, recover a key, forge a 128-bit AEAD / MAC / RSA
 - **Upstream Python reference:** [github.com/ishanoshada/Sinha](https://github.com/ishanoshada/Sinha)
 - **Node.js port:** [github.com/Ishanoshada/Sinha-Node](https://github.com/Ishanoshada/Sinha-Node)
 - **Go port:** this repository (`Sinha-GoLang`)
+- **C++ port:** [github.com/Ishanoshada/Sinha-C-plus-plus](https://github.com/Ishanoshada/Sinha-C-plus-plus)
 
   ![Views](https://dynamic-repo-badges.vercel.app/svg/count/7/Repository%20Views/sinha)
